@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catálogo Comercial | Web Services</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased">
+  <!-- Barra superior institucional -->
+  <header class="bg-[#0A57A7] text-white border-b border-slate-300">
+    <div class="max-w-6xl mx-auto px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div>
+        <h1 class="text-lg font-bold tracking-wide uppercase">Catálogo Comercial de Productos</h1>
+        <p class="text-xs text-blue-100">Arquitectura REST + Docker + MongoDB Atlas (BD: comercial_db | Solo Lectura)</p>
+      </div>
+      <div class="bg-white text-slate-900 px-4 py-2 border border-slate-300 text-xs">
+        <span class="font-semibold text-[#0A57A7] uppercase block">ID Contenedor Activo:</span>
+        <span id="container-id" class="font-mono font-bold">Cargando...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-6 py-8">
+    <!-- Panel principal: Tabla de productos -->
+    <section class="bg-white border border-slate-300 p-6">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-200 pb-4 mb-4">
+        <div>
+          <h2 class="text-sm font-bold uppercase tracking-wider text-[#0A57A7]">
+            Inventario de Productos (<span id="contador">0</span>)
+          </h2>
+          <p class="text-xs text-slate-500">Consulta en tiempo real desde la colección <code class="font-mono">productos</code></p>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+          <select id="filtro-categoria"
+            class="border border-slate-300 px-3 py-1.5 text-xs bg-white focus:outline-none focus:border-[#0A57A7]">
+            <option value="">Todas las categorías</option>
+          </select>
+
+          <input type="text" id="buscador" placeholder="Buscar por ID, nombre o proveedor..."
+            class="border border-slate-300 px-3 py-1.5 text-xs w-full sm:w-64 focus:outline-none focus:border-[#0A57A7]" />
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-100 border-y border-slate-300 text-slate-700 uppercase">
+              <th class="py-2.5 px-3 font-semibold">ID</th>
+              <th class="py-2.5 px-3 font-semibold">Nombre</th>
+              <th class="py-2.5 px-3 font-semibold">Categoría</th>
+              <th class="py-2.5 px-3 font-semibold text-right">Precio (COP)</th>
+              <th class="py-2.5 px-3 font-semibold text-center">Stock</th>
+              <th class="py-2.5 px-3 font-semibold">Proveedor</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-cuerpo" class="divide-y divide-slate-200">
+            <tr>
+              <td colspan="6" class="py-6 text-center text-slate-500">Cargando productos desde MongoDB Atlas...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let productosCache = [];
+
+    const formatoCOP = new Intl.NumberFormat('es-CO', {
+      style: 'currency',
+      currency: 'COP',
+      maximumFractionDigits: 0
+    });
+
+    async function cargarEstadoContenedor() {
+      try {
+        const res = await fetch('/api/estado');
+        const data = await res.json();
+        document.getElementById('container-id').textContent = data.contenedorId;
+      } catch {
+        document.getElementById('container-id').textContent = 'DESCONECTADO';
+      }
+    }
+
+    function poblarCategorias(datos) {
+      const select = document.getElementById('filtro-categoria');
+      const seleccionActual = select.value;
+      const categorias = [...new Set(datos.map(p => p.categoria).filter(Boolean))].sort();
+
+      select.innerHTML = '<option value="">Todas las categorías</option>' +
+        categorias.map(cat => `<option value="${cat}">${cat}</option>`).join('');
+
+      select.value = seleccionActual;
+    }
+
+    function renderizarTabla(datos) {
+      const tbody = document.getElementById('tabla-cuerpo');
+      document.getElementById('contador').textContent = datos.length;
+
+      if (datos.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-500">No se encontraron productos con ese criterio.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = datos.map(prod => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-3 font-mono text-slate-700">${prod._id}</td>
+          <td class="py-2.5 px-3 font-medium text-slate-900">${prod.nombre}</td>
+          <td class="py-2.5 px-3">
+            <span class="bg-blue-50 text-[#0A57A7] border border-blue-200 px-2 py-0.5 text-[11px] font-medium">
+              ${prod.categoria}
+            </span>
+          </td>
+          <td class="py-2.5 px-3 font-mono text-right text-slate-900">${formatoCOP.format(prod.precio)}</td>
+          <td class="py-2.5 px-3 font-mono text-center">
+            <span class="${prod.stock > 0 ? 'text-emerald-700 font-semibold' : 'text-red-600 font-semibold'}">
+              ${prod.stock}
+            </span>
+          </td>
+          <td class="py-2.5 px-3 text-slate-600">${prod.proveedor}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function cargarProductos() {
+      try {
+        const res = await fetch('/api/productos');
+        if (!res.ok) throw new Error('Error en la respuesta del servidor');
+        productosCache = await res.json();
+        poblarCategorias(productosCache);
+        aplicarFiltros();
+      } catch (e) {
+        console.error('Error cargando productos:', e);
+        document.getElementById('tabla-cuerpo').innerHTML =
+          '<tr><td colspan="6" class="py-6 text-center text-red-600">Error al conectar con la API de productos.</td></tr>';
+      }
+    }
+
+    function aplicarFiltros() {
+      const termino = document.getElementById('buscador').value.toLowerCase().trim();
+      const categoriaSeleccionada = document.getElementById('filtro-categoria').value;
+
+      const filtrados = productosCache.filter(p => {
+        const coincideCategoria = !categoriaSeleccionada || p.categoria === categoriaSeleccionada;
+        const coincideTexto = !termino ||
+          String(p._id).includes(termino) ||
+          (p.nombre || '').toLowerCase().includes(termino) ||
+          (p.proveedor || '').toLowerCase().includes(termino);
+        return coincideCategoria && coincideTexto;
+      });
+
+      renderizarTabla(filtrados);
+    }
+
+    document.getElementById('buscador').addEventListener('input', aplicarFiltros);
+    document.getElementById('filtro-categoria').addEventListener('change', aplicarFiltros);
+
+    // Inicialización
+    cargarEstadoContenedor();
+    cargarProductos();
+  </script>
+</body>
+</html>

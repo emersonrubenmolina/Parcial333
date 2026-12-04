@@ -1,0 +1,17 @@
+{
+  "name": "uts-webservices-estudiantes",
+  "version": "1.0.0",
+  "description": "Servicio web REST contenerizado conectado a MongoDB Atlas",
+  "license": "ISC",
+  "author": "emerson",
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "mongodb": "^6.5.0"
+  },
+  "devDependencies": {}
+}
